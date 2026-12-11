@@ -504,7 +504,8 @@ Declines after a manual rename or on non-default project-eshell buffers."
 (defun user-eshell--on-prepare-command ()
   "Record active command and update Eshell buffer title before execution."
   (when (and (derived-mode-p 'eshell-mode)
-             (bound-and-true-p eshell-last-command-name))
+             (boundp 'eshell-last-command-name)
+             (stringp eshell-last-command-name))
     (let ((cmd (file-name-nondirectory eshell-last-command-name)))
       (unless (string-empty-p cmd)
         (setq user-eshell--running-command cmd)
@@ -519,15 +520,20 @@ Declines after a manual rename or on non-default project-eshell buffers."
 
 (defun user-eshell--setup-eat-title-hook ()
   "Forward Eat OSC 0/2 title updates inside Eshell to the buffer name."
+  ;; Call `eat-term-set-parameter' directly rather than `(setf (eat-term-parameter ...))'
+  ;; because `user-eshell.el' loads before `eat' and has `no-byte-compile: t', so
+  ;; the `gv' setter for `eat-term-parameter' is not yet defined at macroexpansion time.
   (when-let* ((term (bound-and-true-p eat-terminal)))
-    (let ((buf (current-buffer)))
-      (setf (eat-term-parameter term 'set-title-function)
-            (lambda (_term title)
-              (when (buffer-live-p buf)
-                (with-current-buffer buf
-                  (setq user-eshell--osc-title
-                        (and (stringp title) (not (string-empty-p title)) title))
-                  (user-eshell--update-title))))))))
+    (when (fboundp 'eat-term-set-parameter)
+      (let ((buf (current-buffer)))
+        (eat-term-set-parameter
+         term 'set-title-function
+         (lambda (_term title)
+           (when (buffer-live-p buf)
+             (with-current-buffer buf
+               (setq user-eshell--osc-title
+                     (and (stringp title) (not (string-empty-p title)) title))
+               (user-eshell--update-title)))))))))
 
 (add-hook 'eshell-mode-hook #'user-eshell--update-title)
 (add-hook 'eshell-directory-change-hook #'user-eshell--update-title)
